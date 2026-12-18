@@ -34,6 +34,7 @@ npm install
 `.env.example`을 참고하여 프로젝트 루트에 `.env`를 작성합니다. 서버를 루트 또는 `server` 디렉터리에서 실행해도 루트 `.env`를 읽도록 구성되어 있습니다.
 
 ```env
+HOST=127.0.0.1
 PORT=3000
 DB_PATH=./data/library.db
 ADMIN_PASSWORD=관리자_비밀번호
