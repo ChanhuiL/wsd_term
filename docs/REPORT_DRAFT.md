@@ -41,6 +41,8 @@ PENDING -> REJECTED
 
 ## 3. 시스템 설계
 
+제출물용 ERD, 상태전이도, API 표와 상태 변경 사양은 [SUBMISSION_DESIGN.md](./SUBMISSION_DESIGN.md)에 정리했다.
+
 ### 3.1 아키텍처
 
 ```text
@@ -119,6 +121,60 @@ Axios 요청에 JWT를 연결하고, 인증 만료 시 저장된 토큰을 제�
 
 프론트엔드의 라우트 가드는 사용자 경험을 위한 보조 수단이다. 실제 권한 우회 방지를 위해 모든 관리자 API는 서버의 JWT 및 역할 Middleware에서 다시 검사한다.
 
+### 5.5 선택한 방법과 이유, 재사용 범위, 개발 중 해결한 문제
+
+#### 선택한 방법과 이유
+
+| 선택한 방법 | 선택 이유 |
+|---|---|
+| Vue 3 + Vite | 컴포넌트 단위 화면 구성과 빠른 개발 서버·Production build를 사용할 수 있어 1인 개발에 적합함 |
+| Express REST API | 회원·도서·대여 기능을 리소스별 API로 분리하기 쉽고 프론트엔드와 서버의 책임을 명확히 나눌 수 있음 |
+| SQLite + better-sqlite3 | 단일 JCloud VM에서 별도 DB 서버 없이 운영할 수 있으며, 대여 승인·반납의 트랜잭션을 간단하게 처리할 수 있음 |
+| JWT + bcryptjs | 서버가 인증 정보를 검증하는 구조를 만들 수 있고, 비밀번호를 원문으로 저장하지 않을 수 있음 |
+| Bootstrap 5 + 공통 CSS | 기본 반응형 레이아웃을 빠르게 구성하고, 프로젝트의 색상·버튼·상태 배지를 공통 스타일로 확장할 수 있음 |
+| 상태 전이 기반 대여 처리 | 대여 업무의 허용된 흐름을 명시적으로 제한하여 잘못된 승인·취소·반납을 방지할 수 있음 |
+| soft delete | 대여 이력이 있는 도서를 실제 삭제하지 않고 신규 신청만 차단하여 과거 이력을 보존할 수 있음 |
+
+#### 재사용 범위
+
+이번 구현에서 만든 코드는 다음 프로젝트나 기능에서도 재사용할 수 있다.
+
+- `requireAuth`, `requireAdmin` Middleware: JWT 인증과 역할 기반 API 권한 검사
+- `loanService`의 상태 전이·트랜잭션 구조: 재고가 있는 대여·예약 시스템의 승인/반납 업무
+- SQLite schema의 CHECK 제약과 partial unique index: 허용 상태 제한과 활성 데이터 중복 방지
+- Axios client interceptor: 공통 Authorization 헤더 처리와 인증 만료 대응
+- Vue Router 인증 가드와 `authState`: 로그인 사용자와 관리자 화면 분리
+- 공통 CSS의 색상 토큰·상태 배지: 주문 상태, 예약 상태, 처리 상태를 사용하는 관리 화면
+- Vitest/Supertest 테스트 DB 격리 방식: 실제 운영 DB를 보호하는 API 통합 테스트
+
+다만 데이터베이스 테이블과 API 경로는 도서관 도메인에 맞춰져 있으므로, 다른 업무에 재사용할 때는 업무 객체와 상태 목록을 변경해야 한다.
+
+#### 개발 중 해결한 문제
+
+1. **실행 위치에 따라 `.env`를 읽지 못하는 문제**
+   - 원인: `dotenv`가 현재 작업 디렉터리 기준으로 `.env`를 찾음
+   - 해결: 서버 파일 위치를 기준으로 프로젝트 루트의 `.env`를 명시적으로 읽도록 수정
+
+2. **기존 관리자 비밀번호가 변경된 환경변수와 일치하지 않는 문제**
+   - 원인: seed가 기존 `admin` 행을 `INSERT OR IGNORE`로 보존함
+   - 해결: `db:init` 재실행 시 현재 `ADMIN_PASSWORD`의 bcrypt 해시를 관리자 계정에 갱신하는 upsert 적용
+
+3. **새로고침 직후 로그인 화면으로 잘못 이동하는 문제**
+   - 원인: Router guard와 App 초기화가 동시에 인증 복구를 호출할 때 이미 진행 중인 요청을 기다리지 않음
+   - 해결: 인증 복구 Promise를 공유하여 모든 호출이 같은 `/api/auth/me` 요청의 완료를 기다리도록 수정
+
+4. **대여 승인·반납 중 일부 변경만 반영될 수 있는 문제**
+   - 원인: 대여 상태와 도서 재고를 별도로 변경하면 중간 실패 시 데이터가 불일치할 수 있음
+   - 해결: SQLite transaction으로 묶고 각 UPDATE 결과를 확인하여 실패 시 rollback하도록 구현
+
+5. **중복 대여 신청과 UI 우회 요청 문제**
+   - 원인: 화면 버튼 비활성화만으로는 직접 API 호출을 막을 수 없음
+   - 해결: 서버에서 `PENDING`·`BORROWED` 활성 대여를 다시 검사하고, DB partial unique index로 최종 중복 방지
+
+6. **Production에서 Vue 경로를 새로고침하면 404가 발생하는 문제**
+   - 원인: 브라우저가 `/my-loans`나 `/admin/loans`를 서버에 직접 요청함
+   - 해결: Express가 `client/dist/index.html`을 SPA history fallback으로 제공하고, `/api/*`는 JSON 404로 분리
+
 ## 6. 검증 방법 및 결과
 
 ### 6.1 자동화 테스트
@@ -170,7 +226,7 @@ npm.cmd audit --omit=dev
 
 ## 7. 배포 계획
 
-JCloud Ubuntu VM에 Node.js와 PM2를 설치하고, Vue build 결과를 Express에서 제공한다. SQLite DB는 JCloud 영구 볼륨 경로에 저장하고 `DB_PATH` 환경변수로 연결한다. `ADMIN_PASSWORD`, `JWT_SECRET`은 서버 환경변수로만 주입한다.
+JCloud Ubuntu VM에 Node.js와 PM2를 설치하고, Nginx를 80/443 reverse proxy로 구성하여 Express의 `127.0.0.1:3000`으로 요청을 전달한다. Vue build 결과는 Express가 제공하고, SQLite DB는 JCloud 영구 볼륨 경로에 저장하여 `DB_PATH` 환경변수로 연결한다. `ADMIN_PASSWORD`, `JWT_SECRET`은 서버 환경변수로만 주입한다. 상세 절차는 [DEPLOYMENT_NGINX.md](./DEPLOYMENT_NGINX.md)에 정리했다.
 
 배포 후 기록할 내용:
 

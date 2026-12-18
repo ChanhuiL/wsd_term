@@ -110,6 +110,8 @@ npm test
 - [TASKS.md](./TASKS.md): 구현 단계 및 완료 조건
 - [docs/TEST_RESULTS.md](./docs/TEST_RESULTS.md): 테스트 및 검증 결과
 - [docs/REPORT_DRAFT.md](./docs/REPORT_DRAFT.md): 제출 보고서 초안
+- [docs/SUBMISSION_DESIGN.md](./docs/SUBMISSION_DESIGN.md): ERD·상태전이도·API 사양
+- [docs/DEPLOYMENT_NGINX.md](./docs/DEPLOYMENT_NGINX.md): JCloud Nginx reverse proxy 배포 구성
 - [docs/AI_USAGE.md](./docs/AI_USAGE.md): AI 활용 기록
 
 ## 현재 진행 범위

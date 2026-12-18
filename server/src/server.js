@@ -11,7 +11,8 @@ if (!process.env.JWT_SECRET) {
 }
 
 const port = Number(process.env.PORT || 3000)
+const host = process.env.HOST || 3000
 
-app.listen(port, () => {
+app.listen(port, host, () => {
   console.log(`서버가 ${port}번 포트에서 실행 중입니다.`)
 })
